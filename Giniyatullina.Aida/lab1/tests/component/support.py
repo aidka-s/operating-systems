@@ -29,6 +29,26 @@ def is_alive(pid):
     return process_state(pid) not in (None, "Z")
 
 
+def matching_processes(executable):
+    target = os.path.realpath(executable)
+    result = []
+    for name in os.listdir("/proc"):
+        if not name.isdigit():
+            continue
+        pid = int(name)
+        if not is_alive(pid):
+            continue
+        try:
+            path = os.readlink("/proc/%d/exe" % pid)
+        except OSError:
+            continue
+        if path.endswith(" (deleted)"):
+            path = path[: -len(" (deleted)")]
+        if os.path.realpath(path) == target:
+            result.append(pid)
+    return result
+
+
 class DaemonTestCase(unittest.TestCase):
     def setUp(self):
         self.work_directory = tempfile.mkdtemp(prefix="lab1-component-")

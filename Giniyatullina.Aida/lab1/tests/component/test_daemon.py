@@ -6,7 +6,7 @@ import tempfile
 import time
 import unittest
 
-from support import DAEMON, DaemonTestCase, is_alive
+from support import DAEMON, DaemonTestCase, is_alive, matching_processes
 
 
 class DaemonStartupTest(DaemonTestCase):
@@ -104,6 +104,52 @@ class DaemonLifecycleTest(DaemonTestCase):
         self.assertNotEqual(first, second)
         self.assertFalse(is_alive(first))
         self.assertEqual(self.read_pid(), second)
+
+    def test_simultaneous_starts_leave_one_daemon(self):
+        self.make_directories("source", "target")
+        self.write_config("source target 30\n")
+
+        environment = os.environ.copy()
+        environment["LAB1_PID_FILE"] = self.pid_file
+        command = [DAEMON, "lab1.conf"]
+        first = subprocess.Popen(
+            command,
+            cwd=self.work_directory,
+            env=environment,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        second = subprocess.Popen(
+            command,
+            cwd=self.work_directory,
+            env=environment,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        self.addCleanup(
+            lambda: [self.terminate_process(pid) for pid in matching_processes(DAEMON)]
+        )
+
+        first_result = first.wait(timeout=20)
+        second_result = second.wait(timeout=20)
+        first_error = first.stderr.read()
+        second_error = second.stderr.read()
+        first.stdout.close()
+        first.stderr.close()
+        second.stdout.close()
+        second.stderr.close()
+        self.assertEqual(first_result, 0, first_error)
+        self.assertEqual(second_result, 0, second_error)
+
+        pid = self.wait_for_pid()
+        self.wait_for(
+            lambda: len(matching_processes(DAEMON)) == 1,
+            "exactly one running daemon",
+            timeout=10.0,
+        )
+        self.assertEqual(matching_processes(DAEMON), [pid])
 
     def test_foreign_pid_is_not_signalled(self):
         self.make_directories("source", "target")

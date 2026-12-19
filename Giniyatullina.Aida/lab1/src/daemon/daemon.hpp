@@ -50,6 +50,7 @@ class Daemon {
     Schedule schedule_;
     pid_t pid_ = 0;
     int startupStatusFd_ = -1;
+    int lockFd_ = -1;
 };
 
 }  // namespace lab1

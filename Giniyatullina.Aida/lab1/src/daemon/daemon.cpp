@@ -37,12 +37,12 @@ std::string readSymbolicLink(const std::string& path) {
     return std::string(buffer.data(), static_cast<std::size_t>(length));
 }
 
-void closeInheritedDescriptors(int keepDescriptor) {
+void closeInheritedDescriptors(int keepDescriptor, int alsoKeepDescriptor) {
     const long reportedLimit = sysconf(_SC_OPEN_MAX);
     const long limit = (reportedLimit < 0) ? kDescriptorLimit
                                            : std::min(reportedLimit, kDescriptorLimit);
     for (long descriptor = STDERR_FILENO + 1; descriptor < limit; ++descriptor) {
-        if (descriptor != keepDescriptor) {
+        if (descriptor != keepDescriptor && descriptor != alsoKeepDescriptor) {
             close(static_cast<int>(descriptor));
         }
     }
@@ -111,13 +111,24 @@ RunResult Daemon::run(const std::string& configPath) {
         return RunResult::kConfigError;
     }
 
+    lockFd_ = pidfile::acquireLock(pidFilePath_, executablePath_);
+    if (lockFd_ < 0) {
+        log::error("lab1: cannot acquire the startup lock, refusing to start");
+        log::close();
+        return RunResult::kPreviousInstanceRunning;
+    }
+
     if (!pidfile::stopPrevious(pidFilePath_, executablePath_)) {
         log::error("lab1: the previous instance is still running, refusing to start");
+        close(lockFd_);
+        lockFd_ = -1;
         log::close();
         return RunResult::kPreviousInstanceRunning;
     }
 
     if (!daemonize()) {
+        close(lockFd_);
+        lockFd_ = -1;
         log::close();
         return RunResult::kDaemonizeError;
     }
@@ -128,6 +139,8 @@ RunResult Daemon::run(const std::string& configPath) {
 
     if (!writePidFile()) {
         reportStartup(false);
+        close(lockFd_);
+        lockFd_ = -1;
         log::close();
         return RunResult::kPidFileError;
     }
@@ -150,6 +163,8 @@ RunResult Daemon::run(const std::string& configPath) {
 
     log::info("lab1: shutting down, removing pid file");
     pidfile::removeOwned(pidFilePath_, pid_);
+    close(lockFd_);
+    lockFd_ = -1;
     log::close();
     return RunResult::kSuccess;
 }
@@ -247,7 +262,7 @@ bool Daemon::daemonize() {
         close(nullDescriptor);
     }
 
-    closeInheritedDescriptors(startupStatusFd_);
+    closeInheritedDescriptors(startupStatusFd_, lockFd_);
     return true;
 }
 

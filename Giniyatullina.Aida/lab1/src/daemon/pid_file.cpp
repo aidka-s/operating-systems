@@ -2,6 +2,7 @@
 
 #include <fcntl.h>
 #include <signal.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -72,6 +73,30 @@ bool processAlive(pid_t pid) {
     return status[nameEnd + 2] != 'Z';
 }
 
+bool readPid(const std::string& path, pid_t& pid) {
+    std::string content;
+    if (!readSmallFile(path, content)) {
+        return false;
+    }
+    char* end = nullptr;
+    const long stored = std::strtol(content.c_str(), &end, 10);
+    if (end == content.c_str() || stored <= 1) {
+        return false;
+    }
+    pid = static_cast<pid_t>(stored);
+    return true;
+}
+
+bool belongsToExecutable(pid_t pid, const std::string& executablePath) {
+    if (executablePath.empty()) {
+        return false;
+    }
+    const std::string previous =
+        normalizeExecutable(readLink("/proc/" + std::to_string(static_cast<long>(pid)) +
+                                     "/exe"));
+    return previous == normalizeExecutable(executablePath);
+}
+
 }  // namespace
 
 bool stopPrevious(const std::string& path, const std::string& executablePath) {
@@ -123,6 +148,53 @@ bool stopPrevious(const std::string& path, const std::string& executablePath) {
 
     log::error("lab1: previous instance with pid %ld did not stop", storedPid);
     return false;
+}
+
+int acquireLock(const std::string& pidPath, const std::string& executablePath) {
+    const std::string lockPath = pidPath + ".lock";
+    const int descriptor =
+        open(lockPath.c_str(), O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0644);
+    if (descriptor == -1) {
+        log::error("lab1: cannot open lock file %s: %s", lockPath.c_str(),
+                   std::strerror(errno));
+        return -1;
+    }
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    bool signalled = false;
+    bool logged = false;
+    while (true) {
+        if (flock(descriptor, LOCK_EX | LOCK_NB) == 0) {
+            return descriptor;
+        }
+        if (errno != EWOULDBLOCK && errno != EINTR) {
+            log::error("lab1: cannot lock %s: %s", lockPath.c_str(), std::strerror(errno));
+            close(descriptor);
+            return -1;
+        }
+
+        if (!logged) {
+            log::info("lab1: another instance is starting or running, waiting");
+            logged = true;
+        }
+
+        pid_t previous = 0;
+        if (!signalled && readPid(pidPath, previous) && processAlive(previous) &&
+            belongsToExecutable(previous, executablePath)) {
+            log::info("lab1: sending SIGTERM to the previous instance %ld",
+                      static_cast<long>(previous));
+            if (kill(previous, SIGTERM) == 0 || errno == ESRCH) {
+                signalled = true;
+            }
+        }
+
+        if (std::chrono::steady_clock::now() >= deadline) {
+            log::error("lab1: timed out waiting for the previous instance to exit");
+            close(descriptor);
+            return -1;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
 }
 
 bool write(const std::string& path, pid_t pid) {
