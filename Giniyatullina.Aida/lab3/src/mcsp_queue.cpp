@@ -1,56 +1,45 @@
 #include "mcsp_queue.hpp"
 
+#include <stdexcept>
+
 namespace lab3 {
 
-struct McspQueue::Node {
-    int value;
-    Node* next;
-    Node* allocatedNext;
-};
-
-McspQueue::McspQueue() {
-    Node* dummy = new Node{0, nullptr, nullptr};
-    head_ = dummy;
-    tail_ = dummy;
-    allocated_ = dummy;
-}
-
-McspQueue::~McspQueue() {
-    Node* node = allocated_;
-    while (node != nullptr) {
-        Node* next = node->allocatedNext;
-        delete node;
-        node = next;
+McspQueue::McspQueue(std::size_t capacity) : values_(capacity) {
+    if (capacity == 0) {
+        throw std::invalid_argument("емкость очереди должна быть положительной");
     }
 }
 
-void McspQueue::enqueue(int value) {
-    Node* node = new Node{value, nullptr, allocated_};
-    allocated_ = node;
+bool McspQueue::enqueue(int value) {
+    const std::size_t tail = __atomic_load_n(&tail_, __ATOMIC_RELAXED);
+    const std::size_t consumed = __atomic_load_n(&consumed_, __ATOMIC_ACQUIRE);
+    if (tail - consumed >= values_.size()) {
+        return false;
+    }
 
-    Node* tail = __atomic_load_n(&tail_, __ATOMIC_ACQUIRE);
-    __atomic_store_n(&tail->next, node, __ATOMIC_RELEASE);
-    __atomic_store_n(&tail_, node, __ATOMIC_RELEASE);
+    values_[tail % values_.size()] = value;
+    __atomic_store_n(&tail_, tail + 1, __ATOMIC_RELEASE);
+    __atomic_add_fetch(&available_, 1, __ATOMIC_RELEASE);
+    return true;
 }
 
 bool McspQueue::dequeue(int& value) {
-    while (true) {
-        Node* head = __atomic_load_n(&head_, __ATOMIC_ACQUIRE);
-        Node* next = __atomic_load_n(&head->next, __ATOMIC_ACQUIRE);
-        if (next == nullptr) {
-            return false;
-        }
-        if (__atomic_compare_exchange_n(&head_, &head, next, false, __ATOMIC_ACQ_REL,
-                                        __ATOMIC_ACQUIRE)) {
-            value = next->value;
-            return true;
-        }
+    const std::int64_t tokens = __atomic_fetch_sub(&available_, 1, __ATOMIC_ACQ_REL);
+    if (tokens <= 0) {
+        __atomic_fetch_add(&available_, 1, __ATOMIC_RELEASE);
+        return false;
     }
+
+    const std::size_t index = __atomic_fetch_add(&head_, 1, __ATOMIC_ACQ_REL);
+    value = values_[index % values_.size()];
+    __atomic_add_fetch(&consumed_, 1, __ATOMIC_RELEASE);
+    return true;
 }
 
 bool McspQueue::empty() const {
-    Node* head = __atomic_load_n(&head_, __ATOMIC_ACQUIRE);
-    return __atomic_load_n(&head->next, __ATOMIC_ACQUIRE) == nullptr;
+    const std::size_t consumed = __atomic_load_n(&consumed_, __ATOMIC_ACQUIRE);
+    const std::size_t tail = __atomic_load_n(&tail_, __ATOMIC_ACQUIRE);
+    return consumed == tail;
 }
 
 }  // namespace lab3

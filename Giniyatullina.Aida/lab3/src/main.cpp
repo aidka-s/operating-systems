@@ -18,12 +18,20 @@ namespace {
 
 struct QueueAdapter {
     using Structure = lab3::McspQueue;
-    static void write(Structure& queue, int value) { queue.enqueue(value); }
+
+    static Structure make(std::size_t items) { return Structure(items + 1); }
+    static void write(Structure& queue, int value) {
+        if (!queue.enqueue(value)) {
+            throw std::runtime_error("очередь заполнена");
+        }
+    }
     static bool read(Structure& queue, int& value) { return queue.dequeue(value); }
 };
 
 struct StackAdapter {
     using Structure = lab3::LockedStack;
+
+    static Structure make(std::size_t) { return Structure{}; }
     static void write(Structure& stack, int value) { stack.push(value); }
     static bool read(Structure& stack, int& value) { return stack.pop(value); }
 };

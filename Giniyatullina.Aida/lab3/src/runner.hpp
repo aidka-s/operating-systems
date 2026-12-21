@@ -196,8 +196,7 @@ inline void runParallel(std::vector<std::function<void()>>& functions, Progress&
 template <typename Adapter>
 std::vector<double> runScenario(std::size_t items, std::size_t writers, std::size_t readers,
                                 int timeoutSeconds) {
-    using Structure = typename Adapter::Structure;
-    Structure structure;
+    auto structure = Adapter::make(items);
 
     if (writers == 0) {
         for (std::size_t value = 0; value < items; ++value) {

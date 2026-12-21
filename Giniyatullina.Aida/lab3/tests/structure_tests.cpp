@@ -13,7 +13,7 @@ void check(bool condition, const char* message) {
 }
 
 void testQueue() {
-    lab3::McspQueue queue;
+    lab3::McspQueue queue(1024);
     check(queue.empty(), "новая очередь должна быть пустой");
 
     int value = -1;
@@ -41,6 +41,16 @@ void testQueue() {
     for (int item = 0; item < 100; ++item) {
         queue.enqueue(item);
     }
+
+    lab3::McspQueue small(2);
+    check(small.enqueue(1), "не удалось заполнить очередь");
+    check(small.enqueue(2), "не удалось заполнить очередь");
+    check(!small.enqueue(3), "переполненная очередь приняла элемент");
+    check(small.dequeue(value) && value == 1, "нарушен порядок при переполнении");
+    check(small.enqueue(3), "очередь не приняла элемент после освобождения слота");
+    check(small.dequeue(value) && value == 2, "потерян элемент очереди");
+    check(small.dequeue(value) && value == 3, "потерян элемент очереди");
+
     std::cout << "очередь: модульные проверки — PASS\n";
 }
 

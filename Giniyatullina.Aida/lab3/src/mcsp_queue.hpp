@@ -1,25 +1,30 @@
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
 namespace lab3 {
 
 class McspQueue {
  public:
-    McspQueue();
-    ~McspQueue();
+    explicit McspQueue(std::size_t capacity = 65536);
+    ~McspQueue() = default;
 
     McspQueue(const McspQueue&) = delete;
     McspQueue& operator=(const McspQueue&) = delete;
 
-    void enqueue(int value);
+    bool enqueue(int value);
     bool dequeue(int& value);
     bool empty() const;
 
  private:
-    struct Node;
+    std::vector<int> values_;
 
-    alignas(64) Node* head_ = nullptr;
-    alignas(64) Node* tail_ = nullptr;
-    Node* allocated_ = nullptr;
+    alignas(64) std::size_t head_ = 0;
+    alignas(64) std::size_t tail_ = 0;
+    std::size_t consumed_ = 0;
+    alignas(64) std::int64_t available_ = 0;
 };
 
 }  // namespace lab3
