@@ -16,8 +16,11 @@ lab3: src/main.cpp $(LIB_SOURCES) $(HEADERS)
 structure_tests: tests/structure_tests.cpp $(LIB_SOURCES) $(HEADERS)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/structure_tests.cpp $(LIB_SOURCES) -o $@
 
-test: lab3 structure_tests
+queue_stress: tests/queue_stress.cpp $(LIB_SOURCES) $(HEADERS)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/queue_stress.cpp $(LIB_SOURCES) -o $@
+
+test: lab3 structure_tests queue_stress
 	bash tests/run_tests.sh
 
 clean:
-	$(RM) lab3 structure_tests
+	$(RM) lab3 structure_tests queue_stress

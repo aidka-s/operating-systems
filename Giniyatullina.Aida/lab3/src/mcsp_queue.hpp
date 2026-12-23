@@ -20,6 +20,7 @@ class McspQueue {
 
  private:
     std::vector<int> values_;
+    std::vector<std::size_t> completed_;
 
     alignas(64) std::size_t head_ = 0;
     alignas(64) std::size_t tail_ = 0;

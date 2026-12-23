@@ -8,6 +8,10 @@ echo "== модульные тесты структур =="
 ./structure_tests
 
 echo
+echo "== стресс с переиспользованием слотов =="
+./queue_stress
+
+echo
 echo "== сценарии и сравнение =="
 output="$(mktemp "${TMPDIR:-/tmp}/lab3-tests.XXXXXX")"
 trap 'rm -f "${output}"' EXIT
